@@ -50,9 +50,28 @@
   #err { color: #f87171; font-size: 13px; }
   .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; animation: pulse 1.8s infinite; flex: none; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.45); } 70% { box-shadow: 0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+  /* 访问密码门：整页遮住，输对才显示内容（前端简易门，防君子不防小人） */
+  #gate { position: fixed; inset: 0; z-index: 9999; background: #0b0f19; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  #gate.hide { display: none; }
+  .gateCard { width: 100%; max-width: 320px; text-align: center; }
+  .gateCard h1 { font-size: 20px; margin: 0 0 6px; }
+  .gateCard p { color: #94a3b8; font-size: 13px; margin: 0 0 18px; }
+  .gateCard input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #2a3348; background: #1a2133; color: #e8ecf3; font-size: 18px; text-align: center; letter-spacing: 4px; outline: none; }
+  .gateCard input:focus { border-color: #f59e0b; }
+  .gateCard button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #f59e0b, #f97316); color: #231a06; font-size: 15px; font-weight: 700; cursor: pointer; }
+  #gateErr { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 18px; }
 </style>
 </head>
 <body>
+<div id="gate">
+  <div class="gateCard">
+    <h1>PC28 虚拟分演示</h1>
+    <p>请输入访问密码</p>
+    <input id="gatePw" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••">
+    <button id="gateBtn">进入</button>
+    <div id="gateErr"></div>
+  </div>
+</div>
 <div class="wrap">
   <h1>PC28 虚拟分演示 <span class="badge">免费体验</span></h1>
   <p class="sub">纯娱乐：虚拟分下注，不接真钱，不结算，不收款。数据每 5 分钟自动同步爱骏公开开奖。</p>
@@ -356,9 +375,36 @@ $('resetBtn').addEventListener('click', () => {
   save(); renderDesk();
   $('betMsg').textContent = '已重置：余额 10000 分，未结算注单已清空。';
 });
-renderDesk();
-load();
-setInterval(load, 30000);
+/* 访问密码门：输对才启动数据加载；同一标签页内不再重复输入 */
+const GATE_PW = '778899';
+let booted = false;
+function boot() {
+  if (booted) return;
+  booted = true;
+  renderDesk();
+  load();
+  setInterval(load, 30000);
+}
+function unlock() {
+  const v = ($('gatePw').value || '').trim();
+  if (v === GATE_PW) {
+    sessionStorage.setItem('pc28gate', '1');
+    $('gate').classList.add('hide');
+    boot();
+  } else {
+    $('gateErr').textContent = '密码不对，再试一次。';
+    $('gatePw').value = '';
+    $('gatePw').focus();
+  }
+}
+if (sessionStorage.getItem('pc28gate') === '1') {
+  $('gate').classList.add('hide');
+  boot();
+} else {
+  $('gateBtn').addEventListener('click', unlock);
+  $('gatePw').addEventListener('keydown', (e) => { if (e.key === 'Enter') unlock(); });
+  $('gatePw').focus();
+}
 </script>
 <!--Start of Tawk.to Script-->
 <script type="text/javascript">
