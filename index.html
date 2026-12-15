@@ -243,6 +243,18 @@ function applyPeriodCap(results) {
   return parts;
 }
 // === BETTING LOGIC END ===
+let PRED = null, DRAWS = [], DRAWS_MAP = {};
+let V3ANS = null;
+let balance = +(localStorage.getItem('pc28gh_balance') || 10000);
+let pending = JSON.parse(localStorage.getItem('pc28gh_bets') || '[]');
+let settled = JSON.parse(localStorage.getItem('pc28gh_settled') || '[]');
+let selType = '大', selStake = 10;
+const $ = (id) => document.getElementById(id);
+function save() {
+  localStorage.setItem('pc28gh_balance', balance);
+  localStorage.setItem('pc28gh_bets', JSON.stringify(pending));
+  localStorage.setItem('pc28gh_settled', JSON.stringify(settled.slice(-20)));
+}
 async function load() {
   const t = 't=' + Date.now();
   try {
