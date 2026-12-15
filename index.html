@@ -50,6 +50,11 @@
   #err { color: #f87171; font-size: 13px; }
   .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #34d399; animation: pulse 1.8s infinite; flex: none; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.45); } 70% { box-shadow: 0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+  .betLabel { color: #94a3b8; font-size: 13px; margin: 12px 0 6px; }
+  .numGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .bet.small { padding: 8px 2px; font-size: 14px; }
+  .bet.small .o { font-size: 11px; }
+  #stakeInput { width: 110px; padding: 8px; border-radius: 9px; border: 1px solid #2a3348; background: #1a2133; color: #e8ecf3; font-size: 14px; }
   /* 访问密码门：整页遮住，输对才显示内容（前端简易门，防君子不防小人） */
   #gate { position: fixed; inset: 0; z-index: 9999; background: #0b0f19; display: flex; align-items: center; justify-content: center; padding: 20px; }
   #gate.hide { display: none; }
@@ -94,13 +99,15 @@
     <h2>虚拟分下注</h2>
     <div class="row"><span>余额（虚拟分）</span><b id="balance">10000</b></div>
     <div class="row"><span>本期下注期号</span><b id="betPeriod">—</b></div>
-    <div class="grid" id="betGrid" style="margin-top:10px"></div>
+    <div id="betGrid" style="margin-top:6px"></div>
     <div class="stake" style="margin-top:10px">
-      注额：
+      注额（虚拟分）：
       <button data-stake="10" class="sel">10</button>
-      <button data-stake="50">50</button>
       <button data-stake="100">100</button>
       <button data-stake="500">500</button>
+      <button data-stake="1000">1000</button>
+      <button data-stake="5000">5000</button>
+      <input id="stakeInput" type="number" min="1" step="1" value="10">
     </div>
     <div class="act" style="margin-top:10px">
       <button class="primary" id="placeBtn">下注</button>
@@ -143,43 +150,99 @@
     <p class="note">口径：区间为开奖前写下的预测，命中 = 实际和值落在区间内；缺档的期号不计入。</p>
   </div>
 
-  <p class="note">演示赔率（虚拟分）：大/小/单/双 2.0；大单 3.85，大双 4.35，小单 4.35，小双 3.85；极大/极小 16；豹子 90。答案与 V3.0 同源时页面会注明；未同步到时暂显示简化模型（理论 50% + 近 100 期 25% + 近 300 期 25%）。不承诺命中率，不声称有预测优势。数据来源：爱骏公开开奖页。</p>
+  <p class="note">虚拟分演示规则（赔率含本金，无流水返水）：大小单双2.0倍（单注1–50000，1000线按单注判定、不累计：单注≤1000开13/14押中赔2.0，单注&gt;1000赔1.9；0/27押中退本金）；组合大双/小单4.6倍、大单/小双4.2倍（1–30000，13/14押中退本金）；边2.25倍、中1.77倍、大边/小边4.5倍（1–10000）；对子3.5倍、顺子20倍（不含890、901）、豹子95倍、极大/极小17倍（1–10000）；数字0–27按赔率表（1–10000）。单期中奖赔付上限100万分，超出按比例分配，退本金不计入封顶。虚拟分无现金价值，不可充值、提现、转让或兑换。答案与 V3.0 同源时页面会注明；未同步到时暂显示简化模型。不承诺命中率，不声称有预测优势。数据来源：爱骏公开开奖页。</p>
 </div>
 
 <script>
 // Worker 地址：部署完把 https://pc28-worker.<你的子域名>.workers.dev 填到这里。
 // 还含 REPLACE 时回落到本地 data/*.json（GitHub Actions 版数据）。
 const API_BASE = 'https://pc28-worker.yunqing737.workers.dev';
-const ODDS = {'大':2,'小':2,'单':2,'双':2,'大单':3.85,'大双':4.35,'小单':4.35,'小双':3.85,'极大':16,'极小':16,'豹子':90};
-const TYPES = Object.keys(ODDS);
-let PRED = null, DRAWS = [], DRAWS_MAP = {};
-let V3ANS = null; // V3.0 推送的正式答案（期号对得上才用，对不上回落简化版）
-let balance = +(localStorage.getItem('pc28gh_balance') || 10000);
-let pending = JSON.parse(localStorage.getItem('pc28gh_bets') || '[]');
-let settled = JSON.parse(localStorage.getItem('pc28gh_settled') || '[]');
-let selType = '大', selStake = 10;
-
-const $ = (id) => document.getElementById(id);
-function save() {
-  localStorage.setItem('pc28gh_balance', balance);
-  localStorage.setItem('pc28gh_bets', JSON.stringify(pending));
-  localStorage.setItem('pc28gh_settled', JSON.stringify(settled.slice(-20)));
-}
+// === BETTING LOGIC START ===
+// 虚拟分演示参数（2026-12-15 与演示工具同步）：赔率含本金，无流水返水。
+const OLD_ODDS = {'大':2,'小':2,'单':2,'双':2,'大单':3.85,'大双':4.35,'小单':4.35,'小双':3.85,'极大':16,'极小':16,'豹子':90};
+const NUM_ODDS = [958,300,150,92,60,44,34,26,21,17,14.5,13.5,12.7,12.5,12.5,12.7,13.5,14.5,17,21,26,34,44,60,92,150,300,958];
+const PLAYS = [
+  {group:'大小单双（单注1–50000）', type:'大', odds:2, limit:50000},
+  {group:'大小单双（单注1–50000）', type:'小', odds:2, limit:50000},
+  {group:'大小单双（单注1–50000）', type:'单', odds:2, limit:50000},
+  {group:'大小单双（单注1–50000）', type:'双', odds:2, limit:50000},
+  {group:'组合（单注1–30000，13/14押中退本）', type:'大双', odds:4.6, limit:30000},
+  {group:'组合（单注1–30000，13/14押中退本）', type:'小单', odds:4.6, limit:30000},
+  {group:'组合（单注1–30000，13/14押中退本）', type:'大单', odds:4.2, limit:30000},
+  {group:'组合（单注1–30000，13/14押中退本）', type:'小双', odds:4.2, limit:30000},
+  {group:'边/中（单注1–10000）', type:'边', odds:2.25, limit:10000},
+  {group:'边/中（单注1–10000）', type:'中', odds:1.77, limit:10000},
+  {group:'边/中（单注1–10000）', type:'大边', odds:4.5, limit:10000},
+  {group:'边/中（单注1–10000）', type:'小边', odds:4.5, limit:10000},
+  {group:'特殊（单注1–10000）', type:'对子', odds:3.5, limit:10000},
+  {group:'特殊（单注1–10000）', type:'顺子', odds:20, limit:10000},
+  {group:'特殊（单注1–10000）', type:'豹子', odds:95, limit:10000},
+  {group:'特殊（单注1–10000）', type:'极大', odds:17, limit:10000},
+  {group:'特殊（单注1–10000）', type:'极小', odds:17, limit:10000},
+].concat(NUM_ODDS.map((o, n) => ({group:'数字（单注1–10000）', type:'数字' + n, label:String(n), odds:o, limit:10000})));
+const PLAY_MAP = Object.fromEntries(PLAYS.map((x) => [x.type, x]));
+const PERIOD_PAYOUT_CAP = 1000000;
 function comboOf(sum) {
   const big = sum >= 14, odd = sum % 2 === 1;
   return (big ? '大' : '小') + (odd ? '单' : '双');
 }
-function wins(type, d) {
-  const s = d.sum;
+function isWin(type, d) {
+  const s = d.sum, n = d.nums;
   if (type === '大') return s >= 14;
   if (type === '小') return s <= 13;
   if (type === '单') return s % 2 === 1;
   if (type === '双') return s % 2 === 0;
+  if (type === '边') return s <= 9 || s >= 18;
+  if (type === '中') return s >= 10 && s <= 17;
+  if (type === '大边') return s >= 18;
+  if (type === '小边') return s <= 9;
   if (type === '极大') return s >= 22;
   if (type === '极小') return s <= 5;
-  if (type === '豹子') return d.nums[0] === d.nums[1] && d.nums[1] === d.nums[2];
+  if (type === '豹子') return n[0] === n[1] && n[1] === n[2];
+  if (type === '对子') return new Set(n).size === 2;
+  if (type === '顺子') {
+    const a = [...n].sort((x, y) => x - y);
+    return a[1] - a[0] === 1 && a[2] - a[1] === 1;
+  }
+  if (type.startsWith('数字')) return s === +type.slice(2);
   return comboOf(s) === type;
 }
+function settleBet(b, d) {
+  // 旧注（无 rulesVersion）按旧赔率结算，不套新特殊规则
+  if (!b.rulesVersion) {
+    const win = isWin(b.type, d);
+    const odds = OLD_ODDS[b.type] || 0;
+    return {win, refund:false, due: win ? Math.round(b.stake * odds) : 0, appliedOdds: odds, reason:'旧注按原赔率'};
+  }
+  const win = isWin(b.type, d);
+  if (!win) return {win:false, refund:false, due:0, appliedOdds:b.odds, reason:''};
+  const s = d.sum;
+  if (['大','小','单','双'].includes(b.type)) {
+    if (s === 0 || s === 27) return {win:true, refund:true, due:b.stake, appliedOdds:1, reason:'0/27退本金'};
+    if ((s === 13 || s === 14) && b.stake > 1000)
+      return {win:true, refund:false, due:Math.round(b.stake * 1.9), appliedOdds:1.9, reason:'单注>1000，13/14按1.9倍'};
+    return {win:true, refund:false, due:Math.round(b.stake * 2), appliedOdds:2, reason:(s === 13 || s === 14) ? '单注≤1000，13/14按2.0倍' : ''};
+  }
+  if (['大单','大双','小单','小双'].includes(b.type) && (s === 13 || s === 14))
+    return {win:true, refund:true, due:b.stake, appliedOdds:1, reason:'组合13/14退本金'};
+  return {win:true, refund:false, due:Math.round(b.stake * b.odds), appliedOdds:b.odds, reason:''};
+}
+function applyPeriodCap(results) {
+  // 中奖赔付单期封顶100万分（退本金不计），超出按比例分配，最大余数取整
+  const winDue = results.reduce((a, r) => a + (r.refund ? 0 : r.due), 0);
+  if (winDue <= PERIOD_PAYOUT_CAP) return results.map((r) => ({...r, back:r.due, capRatio:1}));
+  const ratio = PERIOD_PAYOUT_CAP / winDue;
+  const parts = results.map((r) => {
+    if (r.refund) return {...r, back:r.due, capRatio:1, frac:0};
+    const exact = r.due * ratio;
+    return {...r, back:Math.floor(exact), capRatio:ratio, frac:exact - Math.floor(exact)};
+  });
+  let rest = PERIOD_PAYOUT_CAP - parts.reduce((a, r) => a + (r.refund ? 0 : r.back), 0);
+  parts.filter((r) => !r.refund).sort((a, b) => b.frac - a.frac)
+    .forEach((r) => { if (rest > 0) { r.back += 1; rest -= 1; } });
+  return parts;
+}
+// === BETTING LOGIC END ===
 async function load() {
   const t = 't=' + Date.now();
   try {
@@ -321,54 +384,83 @@ function tick() {
 }
 setInterval(tick, 1000);
 function settle() {
-  let changed = false;
-  pending = pending.filter((b) => {
-    const d = DRAWS_MAP[b.period];
-    if (!d) return true;
-    const win = wins(b.type, d);
-    const back = win ? Math.round(b.stake * ODDS[b.type]) : 0;
-    balance += back;
-    settled.push({ ...b, sum: d.sum, win, back });
-    changed = true;
-    return false;
+  const ready = pending.filter((b) => DRAWS_MAP[b.period]);
+  if (!ready.length) return;
+  pending = pending.filter((b) => !DRAWS_MAP[b.period]);
+  const byPeriod = {};
+  ready.forEach((b) => { (byPeriod[b.period] = byPeriod[b.period] || []).push(b); });
+  Object.entries(byPeriod).forEach(([period, bets]) => {
+    const d = DRAWS_MAP[period];
+    const results = applyPeriodCap(bets.map((b) => ({...b, ...settleBet(b, d)})));
+    results.forEach((r) => {
+      balance += r.back;
+      settled.push({period:r.period, type:r.type, stake:r.stake, sum:d.sum, win:r.win, refund:r.refund,
+        back:r.back, due:r.due, appliedOdds:r.appliedOdds, reason:r.reason, capRatio:r.capRatio});
+    });
   });
-  if (changed) { save(); renderDesk(); }
+  save(); renderDesk();
 }
 function renderDesk() {
   $('balance').textContent = balance;
   $('pending').innerHTML = pending.length ? pending.map((b) =>
-    '<div class="row"><span>' + b.period + ' 期 · ' + b.type + '</span><b>' + b.stake + ' 分</b></div>'
+    '<div class="row"><span>' + b.period + ' 期 · ' + b.type + (b.odds ? '（' + b.odds + '倍）' : '') + '</span><b>' + b.stake + ' 分</b></div>'
   ).join('') : '无';
-  $('settled').innerHTML = settled.length ? settled.slice(-8).reverse().map((b) =>
-    '<div class="row"><span>' + b.period + ' 期 · ' + b.type + '（和值 ' + b.sum + '）</span><b class="' + (b.win ? 'win' : 'lose') + '">' + (b.win ? '+' + b.back : '−' + b.stake) + '</b></div>'
-  ).join('') : '无';
+  $('settled').innerHTML = settled.length ? settled.slice(-8).reverse().map((b) => {
+    const tag = b.refund ? '退本 +' + b.back : (b.win ? '+' + b.back : '−' + b.stake);
+    const extra = [b.appliedOdds ? b.appliedOdds + '倍' : '', b.reason || '',
+      (b.capRatio && b.capRatio < 1) ? '封顶比例' + (b.capRatio * 100).toFixed(1) + '%' : ''].filter(Boolean).join(' · ');
+    return '<div class="row"><span>' + b.period + ' 期 · ' + b.type + '（和值 ' + b.sum + (extra ? ' · ' + extra : '') + '）</span><b class="' + (b.win ? 'win' : 'lose') + '">' + tag + '</b></div>';
+  }).join('') : '无';
 }
-$('betGrid').innerHTML = TYPES.map((t) =>
-  '<div class="bet' + (t === selType ? ' sel' : '') + '" data-type="' + t + '">' + t + '<div class="o">' + ODDS[t] + ' 倍</div></div>'
-).join('');
+(function buildGrid() {
+  const groups = [];
+  PLAYS.forEach((x) => {
+    let g = groups.find((y) => y.name === x.group);
+    if (!g) { g = {name:x.group, items:[]}; groups.push(g); }
+    g.items.push(x);
+  });
+  $('betGrid').innerHTML = groups.map((g) =>
+    '<div class="betLabel">' + g.name + '</div>' +
+    '<div class="' + (g.name.startsWith('数字') ? 'numGrid' : 'grid') + '">' +
+    g.items.map((x) =>
+      '<div class="bet' + (g.name.startsWith('数字') ? ' small' : '') + (x.type === selType ? ' sel' : '') + '" data-type="' + x.type + '">' +
+      (x.label || x.type) + '<div class="o">' + x.odds + ' 倍</div></div>'
+    ).join('') + '</div>'
+  ).join('');
+})();
 $('betGrid').addEventListener('click', (e) => {
   const el = e.target.closest('.bet');
   if (!el) return;
-  selType = el.dataset.type;
-  document.querySelectorAll('.bet').forEach((x) => x.classList.toggle('sel', x.dataset.type === selType));
+  selectType(el.dataset.type, false);
 });
-function selectType(t) {
+function selectType(t, scroll) {
+  if (!PLAY_MAP[t]) return;
   selType = t;
   document.querySelectorAll('.bet').forEach((x) => x.classList.toggle('sel', x.dataset.type === t));
-  $('betMsg').textContent = '已选玩法：' + t + '，选好注额点下注。';
-  document.querySelector('#betGrid').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const p = PLAY_MAP[t];
+  $('betMsg').textContent = '已选玩法：' + t + '（' + p.odds + '倍，单注1–' + p.limit + '分），填好注额点下注。';
+  if (scroll !== false) document.querySelector('#betGrid').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 document.querySelectorAll('.stake button').forEach((b) => b.addEventListener('click', () => {
   selStake = +b.dataset.stake;
+  $('stakeInput').value = selStake;
   document.querySelectorAll('.stake button').forEach((x) => x.classList.toggle('sel', x === b));
 }));
+$('stakeInput').addEventListener('input', () => {
+  selStake = Math.floor(+$('stakeInput').value || 0);
+  document.querySelectorAll('.stake button').forEach((x) => x.classList.toggle('sel', +x.dataset.stake === selStake));
+});
 $('placeBtn').addEventListener('click', () => {
   if (!PRED) { $('betMsg').textContent = '数据加载中，稍后再试。'; return; }
+  const p = PLAY_MAP[selType];
+  selStake = Math.floor(+$('stakeInput').value || 0);
+  if (!p || !(selStake >= 1)) { $('betMsg').textContent = '注额至少1分。'; return; }
+  if (selStake > p.limit) { $('betMsg').textContent = selType + '单注上限' + p.limit + '分，注额超限。'; return; }
   if (balance < selStake) { $('betMsg').textContent = '余额不足，请先重置或等结算。'; return; }
   balance -= selStake;
-  pending.push({ period: PRED.nextPeriod, type: selType, stake: selStake, placedAt: Date.now() });
+  pending.push({ period: PRED.nextPeriod, type: selType, stake: selStake, odds: p.odds, rulesVersion: 2, placedAt: Date.now() });
   save(); renderDesk();
-  $('betMsg').textContent = '已下注：' + PRED.nextPeriod + ' 期 ' + selType + ' ' + selStake + ' 分，待开奖结算。';
+  $('betMsg').textContent = '已下注：' + PRED.nextPeriod + ' 期 ' + selType + ' ' + selStake + ' 分（' + p.odds + '倍），待开奖结算。';
 });
 $('resetBtn').addEventListener('click', () => {
   balance = 10000; pending = []; settled = [];
