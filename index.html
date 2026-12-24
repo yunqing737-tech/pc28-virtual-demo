@@ -2,7 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b0f19">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PC28预测">
+<link rel="apple-touch-icon" href="https://pc28-worker.yunqing737.workers.dev/icon.png">
+<link rel="icon" type="image/png" href="https://pc28-worker.yunqing737.workers.dev/icon.png">
 <title>PC28 虚拟分演示｜免费体验</title>
 <style>
   * { box-sizing: border-box; }
@@ -65,6 +73,7 @@
   .gateCard input:focus { border-color: #f59e0b; }
   .gateCard button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #f59e0b, #f97316); color: #231a06; font-size: 15px; font-weight: 700; cursor: pointer; }
   #gateErr { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 18px; }
+  @media (display-mode: standalone) { .wrap { padding-top: calc(14px + env(safe-area-inset-top)); } }
 </style>
 </head>
 <body>
@@ -479,7 +488,7 @@ $('resetBtn').addEventListener('click', () => {
   save(); renderDesk();
   $('betMsg').textContent = '已重置：余额 10000 分，未结算注单已清空。';
 });
-/* 访问密码门：输对才启动数据加载；同一标签页内不再重复输入 */
+/* 访问密码门：输对才启动数据加载；本机记住 30 天（装成主屏幕 App 后不用每次输） */
 const GATE_PW = '778899';
 let booted = false;
 function boot() {
@@ -492,7 +501,7 @@ function boot() {
 function unlock() {
   const v = ($('gatePw').value || '').trim();
   if (v === GATE_PW) {
-    sessionStorage.setItem('pc28gate', '1');
+    localStorage.setItem('pc28gate', String(Date.now() + 30 * 24 * 3600 * 1000));
     $('gate').classList.add('hide');
     boot();
   } else {
@@ -501,7 +510,7 @@ function unlock() {
     $('gatePw').focus();
   }
 }
-if (sessionStorage.getItem('pc28gate') === '1') {
+if ((+localStorage.getItem('pc28gate') || 0) > Date.now() || sessionStorage.getItem('pc28gate') === '1') {
   $('gate').classList.add('hide');
   boot();
 } else {
