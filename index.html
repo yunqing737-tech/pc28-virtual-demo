@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="PC28预测">
 <link rel="apple-touch-icon" href="https://pc28-worker.yunqing737.workers.dev/icon.png">
 <link rel="icon" type="image/png" href="https://pc28-worker.yunqing737.workers.dev/icon.png">
-<title>PC28 虚拟分演示｜免费体验</title>
+<title>PC28预测｜虚拟分演示</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: radial-gradient(700px 240px at 50% -60px, rgba(245,158,11,.14), transparent 70%), #0b0f19; color: #e8ecf3; }
@@ -73,37 +73,82 @@
   .gateCard input:focus { border-color: #f59e0b; }
   .gateCard button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #f59e0b, #f97316); color: #231a06; font-size: 15px; font-weight: 700; cursor: pointer; }
   #gateErr { color: #f87171; font-size: 13px; margin-top: 10px; min-height: 18px; }
-  @media (display-mode: standalone) { .wrap { padding-top: calc(14px + env(safe-area-inset-top)); } }
+  /* App 外壳：顶栏 + 底部标签页 */
+  .appbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: rgba(11,15,25,.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255,255,255,.07); }
+  .appbar img { width: 36px; height: 36px; border-radius: 9px; flex: none; }
+  .appbar .t { font-size: 18px; font-weight: 800; letter-spacing: .5px; line-height: 1.15; }
+  .appbar .s { font-size: 11px; color: #94a3b8; }
+  .appbar .right { margin-left: auto; display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: #94a3b8; text-align: right; }
+  .appbar .right b { color: #fbbf24; font-size: 13px; }
+  .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .notice { color: #94a3b8; font-size: 12px; line-height: 1.6; margin: 0 2px 12px; }
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadein .18s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex;
+    background: rgba(16,21,34,.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(255,255,255,.08); padding-bottom: env(safe-area-inset-bottom); }
+  .tabbar button { flex: 1; background: none; border: 0; color: #8b98ad; font-size: 11px;
+    padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+  .tabbar button svg { width: 23px; height: 23px; }
+  .tabbar button.active { color: #fbbf24; }
+  .gateCard img { width: 76px; height: 76px; border-radius: 18px; margin-bottom: 14px; }
 </style>
 </head>
 <body>
 <div id="gate">
   <div class="gateCard">
-    <h1>PC28 虚拟分演示</h1>
+    <img src="https://pc28-worker.yunqing737.workers.dev/icon.png" alt="PC28预测">
+    <h1>PC28预测</h1>
     <p>请输入访问密码</p>
     <input id="gatePw" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••">
     <button id="gateBtn">进入</button>
     <div id="gateErr"></div>
   </div>
 </div>
+<header class="appbar">
+  <img src="https://pc28-worker.yunqing737.workers.dev/icon.png" alt="">
+  <div><div class="t">PC28预测</div><div class="s">虚拟分演示 · 纯娱乐</div></div>
+  <div class="right"><span class="live"></span><span>下期开奖<br><b id="appCd">—</b></span></div>
+</header>
 <div class="wrap">
-  <h1>PC28 虚拟分演示 <span class="badge">免费体验</span></h1>
-  <p class="sub">纯娱乐：虚拟分下注，不接真钱，不结算，不收款。数据每 5 分钟自动同步爱骏公开开奖。</p>
   <div id="err"></div>
-
+  <section class="panel active" data-panel="pred">
+    <p class="notice">纯娱乐：虚拟分下注，不接真钱，不结算，不收款。数据自动同步公开开奖。</p>
   <div class="card">
     <h2>最新开奖 <span class="live"></span></h2>
     <div id="latest">加载中…</div>
     <div class="muted" id="countdown" style="margin-top:6px"></div>
     <div class="muted" id="updated"></div>
   </div>
-
   <div class="card">
     <h2>下期预测 <span class="muted" id="nextPeriod"></span></h2>
     <div id="pred">加载中…</div>
     <p class="note" id="modelNote"></p>
   </div>
-
+  </section>
+  <section class="panel" data-panel="draws">
+  <div class="card">
+    <h2>最近开奖</h2>
+    <table><thead><tr><th>期号</th><th>开奖</th><th>和值</th><th>大小</th><th>单双</th></tr></thead>
+    <tbody id="hist"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>和值分布</h2>
+    <div class="muted" style="margin-bottom:8px">全部历史实际频率（柱） vs 理论概率（线）</div>
+    <div id="distChart">加载中…</div>
+  </div>
+  <div class="card">
+    <h2>区间覆盖记录（最近 40 期）</h2>
+    <div class="muted" style="margin-bottom:8px">绿 = 覆盖　红 = 未覆盖，格内数字为实际和值</div>
+    <div class="covGrid" id="covGrid">加载中…</div>
+  </div>
+  </section>
+  <section class="panel" data-panel="bet">
   <div class="card">
     <h2>虚拟分下注</h2>
     <div class="row"><span>余额（虚拟分）</span><b id="balance">10000</b></div>
@@ -128,39 +173,27 @@
     <h2 style="margin-top:14px">最近结算</h2>
     <div id="settled" class="muted">无</div>
   </div>
-
+  </section>
+  <section class="panel" data-panel="stats">
   <div class="card">
     <h2>区间战绩</h2>
     <div id="stats">加载中…</div>
   </div>
-
-  <div class="card">
-    <h2>和值分布</h2>
-    <div class="muted" style="margin-bottom:8px">全部历史实际频率（柱） vs 理论概率（线）</div>
-    <div id="distChart">加载中…</div>
-  </div>
-
-  <div class="card">
-    <h2>区间覆盖记录（最近 40 期）</h2>
-    <div class="muted" style="margin-bottom:8px">绿 = 覆盖　红 = 未覆盖，格内数字为实际和值</div>
-    <div class="covGrid" id="covGrid">加载中…</div>
-  </div>
-
-  <div class="card">
-    <h2>最近开奖</h2>
-    <table><thead><tr><th>期号</th><th>开奖</th><th>和值</th><th>大小</th><th>单双</th></tr></thead>
-    <tbody id="hist"></tbody></table>
-  </div>
-
   <div class="card">
     <h2>逐期记录（近 20 期）</h2>
     <table><thead><tr><th>期号</th><th>区间</th><th>实际</th><th>结果</th></tr></thead>
     <tbody id="records"></tbody></table>
     <p class="note">口径：区间为开奖前写下的预测，命中 = 实际和值落在区间内；缺档的期号不计入。</p>
   </div>
-
-  <p class="note">虚拟分演示规则（赔率含本金，无流水返水）：大小单双2.0倍（单注1–50000，1000线按单注判定、不累计：单注≤1000开13/14押中赔2.0，单注&gt;1000赔1.9；0/27押中退本金）；组合大双/小单4.6倍、大单/小双4.2倍（1–30000，13/14押中退本金）；边2.25倍、中1.77倍、大边/小边4.5倍（1–10000）；对子3.5倍、顺子20倍（不含890、901）、豹子95倍、极大/极小17倍（1–10000）；数字0–27按赔率表（1–10000）。单期中奖赔付上限100万分，超出按比例分配，退本金不计入封顶。虚拟分无现金价值，不可充值、提现、转让或兑换。答案与 V3.0 同源时页面会注明；未同步到时暂显示简化模型。不承诺命中率，不声称有预测优势。数据来源：爱骏公开开奖页。</p>
+  <p class="note">虚拟分演示规则（赔率含本金，无流水返水）：大小单双2.0倍（单注1–50000，1000线按单注判定、不累计：单注≤1000开13/14押中赔2.0，单注&gt;1000赔1.9；0/27押中退本金）；组合大双/小单4.6倍、大单/小双4.2倍（1–30000，13/14押中退本金）；边2.25倍、中1.77倍、大边/小边4.5倍（1–10000）；对子3.5倍、顺子20倍（不含890、901）、豹子95倍、极大/极小17倍（1–10000）；数字0–27按赔率表（1–10000）。单期中奖赔付上限100万分，超出按比例分配，退本金不计入封顶。虚拟分无现金价值，不可充值、提现、转让或兑换。答案与 V3.0 同源时页面会注明；未同步到时暂显示简化模型。不承诺命中率，不声称有预测优势。数据来源：公开开奖源。</p>
+  </section>
 </div>
+<nav class="tabbar">
+  <button data-tab="pred" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg><span>预测</span></button>
+  <button data-tab="draws"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="7" r="2.6"/><circle cx="12" cy="7" r="2.6"/><circle cx="18" cy="7" r="2.6"/><path d="M4 14h16M4 18.5h16" stroke-linecap="round"/></svg><span>开奖</span></button>
+  <button data-tab="bet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a2.5 2.5 0 0 0 0-5V8z"/><path d="M14 6v2M14 11v2M14 16v2" stroke-linecap="round"/></svg><span>竞猜</span></button>
+  <button data-tab="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 20V11M10 20V5M15 20v-7M20 20V8"/></svg><span>战绩</span></button>
+</nav>
 
 <script>
 // Worker 地址：部署完把 https://pc28-worker.<你的子域名>.workers.dev 填到这里。
@@ -303,7 +336,7 @@ function render(p, d, r) {
     '<span class="pill">' + (last.sum % 2 ? '单' : '双') + '</span>' +
     '<span class="pill hot">' + comboOf(last.sum) + '</span>' +
     (last.time ? '<span class="pill">' + last.time + '</span>' : '') + '</div>';
-  $('updated').textContent = '数据更新于 ' + new Date(p.updatedAt).toLocaleString('zh-CN', { hour12: false }) + '（每 5 分钟同步）';
+  $('updated').textContent = '数据更新于 ' + new Date(p.updatedAt).toLocaleString('zh-CN', { hour12: false }) + '（自动同步）';
   $('nextPeriod').textContent = '· ' + p.nextPeriod + ' 期';
   const iv = p.interval;
   // 答案来源：有 V3.0 推送且期号等于当前下期时，直接用 V3.0 正式答案；
@@ -402,6 +435,8 @@ function tick() {
   $('countdown').textContent = diff > 0
     ? '下期 ' + PRED.nextPeriod + ' 期约 ' + Math.floor(diff / 60) + ' 分 ' + (diff % 60) + ' 秒后开奖'
     : '等待下期开奖同步…';
+  const ac = $('appCd');
+  if (ac) ac.textContent = diff > 0 ? Math.floor(diff / 60) + '分' + (diff % 60) + '秒' : '同步中';
 }
 setInterval(tick, 1000);
 function settle() {
@@ -460,7 +495,10 @@ function selectType(t, scroll) {
   document.querySelectorAll('.bet').forEach((x) => x.classList.toggle('sel', x.dataset.type === t));
   const p = PLAY_MAP[t];
   $('betMsg').textContent = '已选玩法：' + t + '（' + p.odds + '倍，单注1–' + p.limit + '分），填好注额点下注。';
-  if (scroll !== false) document.querySelector('#betGrid').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (scroll !== false) {
+    switchTab('bet');
+    requestAnimationFrame(() => document.querySelector('#betGrid').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
 }
 document.querySelectorAll('.stake button').forEach((b) => b.addEventListener('click', () => {
   selStake = +b.dataset.stake;
@@ -488,6 +526,14 @@ $('resetBtn').addEventListener('click', () => {
   save(); renderDesk();
   $('betMsg').textContent = '已重置：余额 10000 分，未结算注单已清空。';
 });
+/* App 标签页切换 */
+function switchTab(name) {
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tabbar button').forEach((b) =>
+  b.addEventListener('click', () => switchTab(b.dataset.tab)));
 /* 访问密码门：输对才启动数据加载；本机记住 30 天（装成主屏幕 App 后不用每次输） */
 const GATE_PW = '778899';
 let booted = false;
@@ -522,6 +568,7 @@ if ((+localStorage.getItem('pc28gate') || 0) > Date.now() || sessionStorage.getI
 <!--Start of Tawk.to Script-->
 <script type="text/javascript">
 var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
+Tawk_API.customStyle = { visibility: { desktop: { position: 'br', xOffset: 16, yOffset: 88 }, mobile: { position: 'br', xOffset: 12, yOffset: 88 } } };
 (function(){
 var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
 s1.async=true;
